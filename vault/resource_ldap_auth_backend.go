@@ -480,6 +480,18 @@ func ldapAuthBackendUpdate(ctx context.Context, d *schema.ResourceData, meta int
 			log.Printf("[DEBUG] Written LDAP auth tune to '%q'", d.Id())
 		}
 	}
+
+	// The description is only sent when the mount is enabled, so it must be
+	// tuned on subsequent updates.
+	if !d.IsNewResource() && d.HasChange(consts.FieldDescription) {
+		description := d.Get(consts.FieldDescription).(string)
+		tune := api.MountConfigInput{Description: &description}
+		log.Printf("[DEBUG] Updating LDAP auth description at '%q'", d.Id())
+		if err := client.Sys().TuneMountWithContext(ctx, "auth/"+d.Id(), tune); err != nil {
+			return diag.Errorf("error updating ldap auth description at %q: %s", d.Id(), err)
+		}
+	}
+
 	return ldapAuthBackendRead(ctx, d, meta)
 }
 

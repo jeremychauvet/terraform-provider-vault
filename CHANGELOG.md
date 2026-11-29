@@ -1,3 +1,9 @@
+## Unreleased
+
+BUG FIXES:
+
+* `vault_ldap_auth_backend`: Fix `description` not being updated in Vault when it is added or changed after the mount was created. ([#2597](https://github.com/hashicorp/terraform-provider-vault/issues/2597))
+
 ## 5.14.0 (November 24, 2026)
 
 FEATURES:
