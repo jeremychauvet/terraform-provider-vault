@@ -1044,3 +1044,56 @@ resource "vault_ldap_auth_backend" "test" {
 }
 `, path)
 }
+
+// Ensures the description can be added and changed after creation, see
+// https://github.com/hashicorp/terraform-provider-vault/issues/2597
+func TestLDAPAuthBackend_description(t *testing.T) {
+	t.Parallel()
+	path := acctest.RandomWithPrefix("tf-test-ldap-description")
+
+	resourceName := "vault_ldap_auth_backend.test"
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctestutil.TestAccPreCheck(t) },
+		ProtoV5ProviderFactories: testAccProtoV5ProviderFactories(context.Background(), t),
+		CheckDestroy:             testLDAPAuthBackendDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testLDAPAuthBackendConfig_description(path, ""),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "description", ""),
+					testLDAPAuthBackendCheck_attrs(resourceName, path),
+				),
+			},
+			{
+				Config: testLDAPAuthBackendConfig_description(path, "added after creation"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "description", "added after creation"),
+					testLDAPAuthBackendCheck_attrs(resourceName, path),
+				),
+			},
+			{
+				Config: testLDAPAuthBackendConfig_description(path, "updated"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "description", "updated"),
+					testLDAPAuthBackendCheck_attrs(resourceName, path),
+				),
+			},
+		},
+	})
+}
+
+func testLDAPAuthBackendConfig_description(path, description string) string {
+	descriptionLine := ""
+	if description != "" {
+		descriptionLine = fmt.Sprintf("description = %q", description)
+	}
+	return fmt.Sprintf(`
+resource "vault_ldap_auth_backend" "test" {
+    path     = "%s"
+    url      = "ldaps://example.org"
+    binddn   = "cn=example.com"
+    bindpass = "supersecurepassword"
+    %s
+}
+`, path, descriptionLine)
+}
