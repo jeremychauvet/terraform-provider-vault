@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
@@ -54,6 +55,45 @@ func TestAccDatabaseSecretBackendRole_basic(t *testing.T) {
 				),
 			},
 			testutil.GetImportTestStep(resourceName, false, nil),
+		},
+	})
+}
+
+// Vault trims leading and trailing whitespace from every statement, which used
+// to cause a perpetual diff for statements written with heredocs or trailing
+// spaces. The connection is written with verify_connection=false so that no
+// database is required to run this test.
+func TestAccDatabaseSecretBackendRole_statementsWhitespace(t *testing.T) {
+	backend := acctest.RandomWithPrefix("tf-test-db")
+	name := acctest.RandomWithPrefix("role")
+	dbName := acctest.RandomWithPrefix("db")
+	resourceName := "vault_database_secret_backend_role.test"
+	resource.Test(t, resource.TestCase{
+		ProtoV5ProviderFactories: testAccProtoV5ProviderFactories(context.Background(), t),
+		PreCheck:                 func() { testutil.TestAccPreCheck(t) },
+		CheckDestroy:             testAccDatabaseSecretBackendRoleCheckDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccDatabaseSecretBackendRoleConfig_statementsWhitespace(name, dbName, backend, "GRANT SELECT ON ALL TABLES IN SCHEMA public TO \"{{name}}\";"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "creation_statements.#", "2"),
+					resource.TestCheckResourceAttr(resourceName, "creation_statements.0",
+						"DO $$\nBEGIN\n  CREATE ROLE \"{{name}}\" WITH LOGIN PASSWORD '{{password}}';\nEND $$;"),
+					resource.TestCheckResourceAttr(resourceName, "creation_statements.1",
+						"GRANT SELECT ON ALL TABLES IN SCHEMA public TO \"{{name}}\";"),
+					resource.TestCheckResourceAttr(resourceName, "revocation_statements.0", "DROP ROLE IF EXISTS \"{{name}}\";"),
+					resource.TestCheckResourceAttr(resourceName, "rollback_statements.0", "DROP ROLE IF EXISTS \"{{name}}\";"),
+					resource.TestCheckResourceAttr(resourceName, "renew_statements.0", "ALTER ROLE \"{{name}}\" VALID UNTIL '{{expiration}}';"),
+				),
+			},
+			{
+				// A change that is not only whitespace must still be detected.
+				Config: testAccDatabaseSecretBackendRoleConfig_statementsWhitespace(name, dbName, backend, "GRANT USAGE ON SCHEMA public TO \"{{name}}\";"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "creation_statements.1",
+						"GRANT USAGE ON SCHEMA public TO \"{{name}}\";"),
+				),
+			},
 		},
 	})
 }
@@ -187,6 +227,49 @@ resource "vault_database_secret_backend_role" "test" {
   creation_statements = ["SELECT 1;"]
 }
 `, path, db, connURL, name)
+}
+
+func testAccDatabaseSecretBackendRoleConfig_statementsWhitespace(name, db, path, grant string) string {
+	return fmt.Sprintf(`
+resource "vault_mount" "db" {
+  path = "%s"
+  type = "database"
+}
+
+resource "vault_generic_endpoint" "connection" {
+  path                 = "${vault_mount.db.path}/config/%s"
+  ignore_absent_fields = true
+  data_json = jsonencode({
+    plugin_name       = "postgresql-database-plugin"
+    connection_url    = "postgresql://{{username}}:{{password}}@127.0.0.1:5432/postgres"
+    username          = "postgres"
+    password          = "unused"
+    allowed_roles     = ["*"]
+    verify_connection = false
+  })
+}
+
+resource "vault_database_secret_backend_role" "test" {
+  backend = vault_mount.db.path
+  db_name = "%s"
+  name    = "%s"
+  creation_statements = [
+    <<-EOT
+    DO $$
+    BEGIN
+      CREATE ROLE "{{name}}" WITH LOGIN PASSWORD '{{password}}';
+    END $$;
+    EOT
+    ,
+    "%s ",
+  ]
+  revocation_statements = ["  DROP ROLE IF EXISTS \"{{name}}\";"]
+  rollback_statements   = ["DROP ROLE IF EXISTS \"{{name}}\";\n"]
+  renew_statements      = ["\tALTER ROLE \"{{name}}\" VALID UNTIL '{{expiration}}'; "]
+
+  depends_on = [vault_generic_endpoint.connection]
+}
+`, path, db, db, name, strings.ReplaceAll(grant, `"`, `\"`))
 }
 
 func testAccDatabaseSecretBackendRoleConfig_updated(name, db, path, connURL string) string {

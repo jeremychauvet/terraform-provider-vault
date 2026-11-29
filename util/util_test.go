@@ -940,3 +940,27 @@ func TestInt64ValueOrNull(t *testing.T) {
 		})
 	}
 }
+
+func TestTrimSpaceDiffSuppress(t *testing.T) {
+	tests := []struct {
+		name string
+		old  string
+		new  string
+		want bool
+	}{
+		{"identical", "SELECT 1;", "SELECT 1;", true},
+		{"trailing space", "SELECT 1;", "SELECT 1; ", true},
+		{"heredoc trailing newline", "DO $$\nBEGIN\nEND $$;", "DO $$\nBEGIN\nEND $$;\n", true},
+		{"leading tab and spaces", "SELECT 1;", "\t  SELECT 1;", true},
+		{"inner whitespace differs", "SELECT 1;", "SELECT  1;", false},
+		{"different statement", "SELECT 1;", "SELECT 2;", false},
+		{"empty vs value", "", "SELECT 1;", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := TrimSpaceDiffSuppress("k", tt.old, tt.new, nil); got != tt.want {
+				t.Errorf("TrimSpaceDiffSuppress(%q, %q) = %v, want %v", tt.old, tt.new, got, tt.want)
+			}
+		})
+	}
+}

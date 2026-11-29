@@ -41,6 +41,13 @@ func JsonDiffSuppress(k, old, new string, _ *schema.ResourceData) bool {
 	return reflect.DeepEqual(oldJSON, newJSON)
 }
 
+// TrimSpaceDiffSuppress suppresses diffs between values that only differ by
+// leading or trailing whitespace. It is meant for fields that Vault trims on
+// write, e.g. database role statements written with heredocs.
+func TrimSpaceDiffSuppress(_, old, new string, _ *schema.ResourceData) bool {
+	return strings.TrimSpace(old) == strings.TrimSpace(new)
+}
+
 func ToStringArray(input []interface{}) []string {
 	output := make([]string, len(input))
 

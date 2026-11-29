@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 
 	"github.com/hashicorp/terraform-provider-vault/internal/provider"
+	"github.com/hashicorp/terraform-provider-vault/util"
 )
 
 var (
@@ -75,27 +76,39 @@ func databaseSecretBackendRoleResource() *schema.Resource {
 				Description: "Maximum TTL for leases associated with this role, in seconds.",
 			},
 			consts.FieldCreationStatements: {
-				Type:        schema.TypeList,
-				Required:    true,
-				Elem:        &schema.Schema{Type: schema.TypeString},
+				Type:     schema.TypeList,
+				Required: true,
+				Elem: &schema.Schema{
+					Type:             schema.TypeString,
+					DiffSuppressFunc: util.TrimSpaceDiffSuppress,
+				},
 				Description: "Database statements to execute to create and configure a user.",
 			},
 			consts.FieldRevocationStatements: {
-				Type:        schema.TypeList,
-				Optional:    true,
-				Elem:        &schema.Schema{Type: schema.TypeString},
+				Type:     schema.TypeList,
+				Optional: true,
+				Elem: &schema.Schema{
+					Type:             schema.TypeString,
+					DiffSuppressFunc: util.TrimSpaceDiffSuppress,
+				},
 				Description: "Database statements to execute to revoke a user.",
 			},
 			consts.FieldRollbackStatements: {
-				Type:        schema.TypeList,
-				Optional:    true,
-				Elem:        &schema.Schema{Type: schema.TypeString},
+				Type:     schema.TypeList,
+				Optional: true,
+				Elem: &schema.Schema{
+					Type:             schema.TypeString,
+					DiffSuppressFunc: util.TrimSpaceDiffSuppress,
+				},
 				Description: "Database statements to execute to rollback a create operation in the event of an error.",
 			},
 			consts.FieldRenewStatements: {
-				Type:        schema.TypeList,
-				Optional:    true,
-				Elem:        &schema.Schema{Type: schema.TypeString},
+				Type:     schema.TypeList,
+				Optional: true,
+				Elem: &schema.Schema{
+					Type:             schema.TypeString,
+					DiffSuppressFunc: util.TrimSpaceDiffSuppress,
+				},
 				Description: "Database statements to execute to renew a user.",
 			},
 			consts.FieldCredentialType: {
