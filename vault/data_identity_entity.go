@@ -273,6 +273,11 @@ func identityEntityDataSourceRead(d *schema.ResourceData, meta interface{}) erro
 			for _, k := range identityEntityAliasFields {
 				data[k] = alias[k]
 			}
+			// Hashing the alias requires nested TypeSet values to be a
+			// *schema.Set, but Vault returns a list.
+			if ids, ok := alias["merged_from_canonical_ids"].([]interface{}); ok {
+				data["merged_from_canonical_ids"] = schema.NewSet(schema.HashString, ids)
+			}
 			transformed.Add(data)
 		}
 		d.Set("aliases", transformed)

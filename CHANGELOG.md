@@ -1,3 +1,9 @@
+## Unreleased
+
+BUG FIXES:
+
+* `data/vault_identity_entity`: Fix provider panic (`interface {} is []interface {}, not *schema.Set`) when reading an entity that has an alias merged from another entity. ([#2463](https://github.com/hashicorp/terraform-provider-vault/issues/2463))
+
 ## 5.14.0 (November 24, 2026)
 
 FEATURES:
