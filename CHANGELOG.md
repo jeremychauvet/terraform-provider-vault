@@ -1,3 +1,9 @@
+## Unreleased
+
+BUG FIXES:
+
+* `vault_database_secret_backend_role`: Fix perpetual diff on `creation_statements`, `revocation_statements`, `rollback_statements` and `renew_statements` when a statement has leading or trailing whitespace (e.g. heredocs), which Vault trims on write. ([#2496](https://github.com/hashicorp/terraform-provider-vault/issues/2496), [#2465](https://github.com/hashicorp/terraform-provider-vault/issues/2465))
+
 ## 5.14.0 (November 24, 2026)
 
 FEATURES:
