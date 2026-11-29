@@ -93,6 +93,12 @@ The following arguments are supported:
   were a glob ending in `*`. `auth_type` must be set to `ec2` or
   `inferred_entity_type` must be set to `ec2_instance` to use this constraint.
 
+* `bound_ec2_instance_ids` - (Optional) If set, defines a constraint on the EC2
+  instances that can perform the login operation that their instance ID must
+  match one of the values specified by this field. `auth_type` must be set to
+  `ec2` or `inferred_entity_type` must be set to `ec2_instance` to use this
+  constraint.
+
 * `role_tag` - (Optional) If set, enable role tags for this role. The value set
   for this field should be the key of the tag on the EC2 instance. `auth_type`
   must be set to `ec2` or `inferred_entity_type` must be set to `ec2_instance`
