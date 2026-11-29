@@ -117,6 +117,27 @@ func kubernetesAuthBackendConfigResource() *schema.Resource {
 			State: schema.ImportStatePassthrough,
 		},
 		CustomizeDiff: func(ctx context.Context, diff *schema.ResourceDiff, m interface{}) error {
+			// kubernetes_ca_cert is Optional+Computed, so the SDK treats an explicit
+			// empty string like an unset value and keeps the CA from the state.
+			// Plan the removal when the CA is explicitly set to "", whatever the
+			// value of disable_local_ca_jwt. An omitted (null) value still keeps
+			// the existing CA.
+			if diff.Id() != "" {
+				if rawConfig := diff.GetRawConfig(); rawConfig.IsKnown() && !rawConfig.IsNull() {
+					val := rawConfig.GetAttr(consts.FieldKubernetesCACert)
+					if val.IsKnown() && !val.IsNull() && val.AsString() == "" {
+						if o, _ := diff.GetChange(consts.FieldKubernetesCACert); o.(string) != "" {
+							if err := diff.SetNew(consts.FieldKubernetesCACert, ""); err != nil {
+								return err
+							}
+							// The update still reads the previous CA from the
+							// ResourceData, force the empty value to be sent.
+							overrideKubernetesFieldsMap.Store(diff.Id()+"."+consts.FieldKubernetesCACert, "")
+						}
+					}
+				}
+			}
+
 			if !diff.Get(consts.FieldDisableLocalCAJWT).(bool) && diff.Id() != "" {
 				// on Vault 1.9.3+ the K8S CA certificate is no longer stored in the Vault
 				// configuration when Vault is running in K8s and FieldDisableLocalCAJWT is

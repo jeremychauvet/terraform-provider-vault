@@ -12,6 +12,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/hashicorp/terraform-provider-vault/acctestutil"
@@ -787,4 +788,96 @@ resource "vault_kubernetes_auth_backend_config" "config" {
   disable_local_ca_jwt = true
 }
 `, backend, kubernetesCAcert, kubernetesJWT, kubernetesAnotherJWT)
+}
+
+// Ensures an explicitly empty kubernetes_ca_cert clears the CA in Vault when
+// disable_local_ca_jwt is true, while an omitted kubernetes_ca_cert keeps it.
+// See https://github.com/hashicorp/terraform-provider-vault/issues/3084
+func TestAccKubernetesAuthBackendConfig_clearCADisableLocalCAJWT(t *testing.T) {
+	backend := acctest.RandomWithPrefix("kubernetes")
+	jwt := kubernetesJWT
+	issuer := "kubernetes/serviceaccount"
+	resourceName := "vault_kubernetes_auth_backend_config.config"
+
+	config := func(caCert string, omitCA bool) string {
+		return testAccKubernetesAuthBackendConfigConfig_full(backend, caCert, jwt, issuer, true, true, omitCA)
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { acctestutil.TestAccPreCheck(t) },
+		ProtoV5ProviderFactories: testAccProtoV5ProviderFactories(context.Background(), t),
+		CheckDestroy:             testAccCheckKubernetesAuthBackendConfigDestroy,
+		Steps: []resource.TestStep{
+			{
+				// 1. Configure a CA.
+				Config: config(kubernetesCAcert, false),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, consts.FieldKubernetesCACert, kubernetesCAcert),
+					resource.TestCheckResourceAttr(resourceName, consts.FieldDisableLocalCAJWT, "true"),
+					testAccKubernetesAuthBackendConfigCheckVault(backend, kubernetesCAcert, issuer),
+				),
+			},
+			{
+				// 2. An explicit empty string must plan and apply the CA removal,
+				// without touching the rest of the configuration.
+				Config: config("", false),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, consts.FieldKubernetesCACert, ""),
+					resource.TestCheckResourceAttr(resourceName, consts.FieldDisableLocalCAJWT, "true"),
+					resource.TestCheckResourceAttr(resourceName, consts.FieldTokenReviewerJWT, jwt),
+					testAccKubernetesAuthBackendConfigCheckVault(backend, "", issuer),
+				),
+			},
+			{
+				// 3. Setting a CA again still works.
+				Config: config(kubernetesCAcert, false),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, consts.FieldKubernetesCACert, kubernetesCAcert),
+					testAccKubernetesAuthBackendConfigCheckVault(backend, kubernetesCAcert, issuer),
+				),
+			},
+			{
+				// 4. Omitting the argument keeps the existing CA (Optional+Computed).
+				Config:   config("", true),
+				PlanOnly: true,
+			},
+		},
+	})
+}
+
+// testAccKubernetesAuthBackendConfigCheckVault reads the config straight from
+// Vault, to make sure the CA was really changed server-side and that the other
+// settings were preserved.
+func testAccKubernetesAuthBackendConfigCheckVault(backend, expectedCA, expectedIssuer string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		client := testProvider.Meta().(*provider.ProviderMeta).MustGetClient()
+		path := kubernetesAuthBackendConfigPath(backend)
+		resp, err := client.Logical().Read(path)
+		if err != nil {
+			return err
+		}
+		if resp == nil {
+			return fmt.Errorf("config %q not found in Vault", path)
+		}
+
+		expected := map[string]interface{}{
+			consts.FieldKubernetesCACert:     expectedCA,
+			consts.FieldKubernetesHost:       "http://example.com:443",
+			consts.FieldIssuer:               expectedIssuer,
+			consts.FieldDisableLocalCAJWT:    true,
+			consts.FieldDisableISSValidation: true,
+			"token_reviewer_jwt_set":         true,
+		}
+		for k, want := range expected {
+			if got := resp.Data[k]; got != want {
+				return fmt.Errorf("Vault %s: expected %v, got %v", k, want, got)
+			}
+		}
+		return nil
+	}
 }

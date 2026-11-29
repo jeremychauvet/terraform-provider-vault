@@ -1,3 +1,9 @@
+## Unreleased
+
+BUG FIXES:
+
+* `vault_kubernetes_auth_backend_config`: Fix setting `kubernetes_ca_cert = ""` not removing the configured CA certificate when `disable_local_ca_jwt` is `true`. Omitting the argument still keeps the existing CA. ([#3084](https://github.com/hashicorp/terraform-provider-vault/issues/3084))
+
 ## 5.14.0 (November 24, 2026)
 
 FEATURES:
